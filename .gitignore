@@ -1,0 +1,7 @@
+.env
+**/.env
+server/cache/
+server/*.db
+client/cache/
+**/__pycache__/
+venv/

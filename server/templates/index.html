@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+{% block title %}ImageGen — панель управления{% endblock %}
+{% block head %}
+<script>
+function toggleProviderBlocks() {
+    const v = document.getElementById('gen_provider').value;
+    const isLocal = v === 'sdwebui' || v === 'comfyui';
+    document.getElementById('local_url_block').style.display = isLocal ? 'block' : 'none';
+    document.querySelectorAll('.provider-block').forEach(el => {
+        const providers = (el.dataset.provider || '').split(' ');
+        const show = providers.includes(v);
+        el.classList.toggle('active', show);
+        el.querySelectorAll('input, select, textarea').forEach(inp => inp.disabled = !show);
+    });
+}
+function toggleSizeMode() {
+    const custom = document.getElementById('image_size_mode').value === 'custom';
+    document.getElementById('preset_size').style.display = custom ? 'none' : 'block';
+    document.getElementById('custom_size').style.display = custom ? 'block' : 'none';
+}
+function updateRunningUI(running) {
+    const label = document.getElementById('running-label');
+    const btn = document.getElementById('toggle-running-btn');
+    if (!label || !btn) return;
+    if (running) {
+        label.innerHTML = '<span style="color:#4f4">● РАБОТАЕТ</span>';
+        btn.textContent = 'СТОП';
+        btn.className = 'big stopped';
+    } else {
+        label.innerHTML = '<span style="color:#f44">● ОСТАНОВЛЕН</span>';
+        btn.textContent = 'СТАРТ';
+        btn.className = 'big running';
+    }
+}
+
+async function toggleRunning() {
+    const btn = document.getElementById('toggle-running-btn');
+    btn.disabled = true;
+    try {
+        const resp = await fetch('/toggle_running', { method: 'POST' });
+        if (!resp.ok) throw new Error('Ошибка сервера');
+        const data = await resp.json();
+        updateRunningUI(data.running);
+    } catch (e) {
+        alert('Не удалось переключить статус');
+    } finally {
+        btn.disabled = false;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    toggleProviderBlocks();
+    toggleSizeMode();
+});
+</script>
+{% endblock %}
+{% block body %}
+<div class="topbar">
+    <h1>🖼️ ImageGen</h1>
+    <a href="/logout">Выйти</a>
+</div>
+
+{% with messages = get_flashed_messages() %}
+{% if messages %}<div class="flash">{{ messages[0] }}</div>{% endif %}
+{% endwith %}
+
+<div class="card">
+    <span class="status">
+        Статус: <span id="running-label">
+        {% if settings.running == "1" %}
+            <span style="color:#4f4">● РАБОТАЕТ</span>
+        {% else %}
+            <span style="color:#f44">● ОСТАНОВЛЕН</span>
+        {% endif %}
+        </span>
+    </span>
+    <button type="button" id="toggle-running-btn"
+            class="big {{ 'stopped' if settings.running=='1' else 'running' }}"
+            onclick="toggleRunning()">
+        {{ 'СТОП' if settings.running == '1' else 'СТАРТ' }}
+    </button>
+</div>
+
+<div class="card">
+    <h2>⚙️ Настройки</h2>
+    <form action="/settings" method="post">
+
+        <h3>Генерация</h3>
+        <label>Провайдер:
+            <select name="gen_provider" id="gen_provider" onchange="toggleProviderBlocks()">
+                <option value="fal" {{ 'selected' if settings.gen_provider=='fal' }}>fal.ai (облако)</option>
+                <option value="sdwebui" {{ 'selected' if settings.gen_provider=='sdwebui' }}>Stable Diffusion / Flux WebUI (локальная сеть)</option>
+                <option value="comfyui" {{ 'selected' if settings.gen_provider=='comfyui' }}>ComfyUI (локальная сеть)</option>
+            </select>
+            <div class="hint">SD WebUI подходит и для Flux, если загружена Flux-модель.</div>
+        </label>
+
+        <div class="provider-block {{ 'active' if settings.gen_provider=='fal' }}" data-provider="fal">
+            <label>API-ключ fal.ai:
+                <input type="text" name="fal_api_key" value="{{ settings.fal_api_key }}"
+                       placeholder="key_id:key_secret"></label>
+            <label>Модель fal.ai:
+                <input type="text" name="model" value="{{ settings.model }}"
+                       placeholder="fal-ai/flux-1/schnell"></label>
+            <div class="hint">
+                Быстрые модели (5–10 сек и меньше):
+                <code>fal-ai/flux-1/schnell</code> (~1–3 сек, без negative),
+                <code>fal-ai/fast-sdxl</code> (~2–5 сек, с negative).
+                Медленнее: <code>fal-ai/flux/dev</code>, <code>fal-ai/flux-pro</code>.
+            </div>
+        </div>
+
+        <div id="local_url_block" style="display:none">
+            <label>URL сервера в локальной сети:
+                <input type="url" name="provider_url" value="{{ settings.provider_url }}"
+                       placeholder="http://192.168.1.100:7860"></label>
+            <div class="hint">SD WebUI / Forge: :7860. ComfyUI: :8188.</div>
+        </div>
+
+        <div class="provider-block" data-provider="sdwebui">
+            <div class="row">
+                <label>Шаги:
+                    <input type="number" name="sd_steps" min="1" value="{{ settings.sd_steps }}"></label>
+                <label>CFG Scale:
+                    <input type="number" name="sd_cfg_scale" min="1" step="0.5"
+                           value="{{ settings.sd_cfg_scale }}"></label>
+                <label>Сэмплер (только SD WebUI):
+                    <input type="text" name="sd_sampler" value="{{ settings.sd_sampler }}"></label>
+            </div>
+        </div>
+
+        <div class="provider-block" data-provider="comfyui">
+            <label>Checkpoint:
+                <input type="text" name="comfyui_checkpoint"
+                       value="{{ settings.comfyui_checkpoint }}"
+                       placeholder="flux1-dev-fp8.safetensors"></label>
+            <div class="hint">Имя файла из models/checkpoints. Для Flux используйте Flux-checkpoint.</div>
+            <div class="row">
+                <label>Шаги:
+                    <input type="number" name="sd_steps" min="1" value="{{ settings.sd_steps }}"></label>
+                <label>CFG Scale:
+                    <input type="number" name="sd_cfg_scale" min="1" step="0.5"
+                           value="{{ settings.sd_cfg_scale }}"></label>
+            </div>
+        </div>
+
+        <h3>Размер изображения</h3>
+        <label>Режим:
+            <select name="image_size_mode" id="image_size_mode" onchange="toggleSizeMode()">
+                <option value="preset" {{ 'selected' if settings.image_size_mode=='preset' }}>Пресет</option>
+                <option value="custom" {{ 'selected' if settings.image_size_mode=='custom' }}>Свой размер (ширина × высота)</option>
+            </select>
+        </label>
+
+        <div id="preset_size">
+            <label>Пресет:
+                <select name="image_size">
+                    <option value="landscape_16_9" {{ 'selected' if settings.image_size=='landscape_16_9' }}>16:9 широкий (1344×768)</option>
+                    <option value="landscape_4_3" {{ 'selected' if settings.image_size=='landscape_4_3' }}>4:3 (1024×768)</option>
+                    <option value="square_hd" {{ 'selected' if settings.image_size=='square_hd' }}>Квадрат HD (1024×1024)</option>
+                    <option value="portrait_16_9" {{ 'selected' if settings.image_size=='portrait_16_9' }}>9:16 вертикальный (768×1344)</option>
+                    <option value="square" {{ 'selected' if settings.image_size=='square' }}>Квадрат (512×512)</option>
+                    <option value="portrait_4_3" {{ 'selected' if settings.image_size=='portrait_4_3' }}>3:4 (768×1024)</option>
+                </select>
+            </label>
+        </div>
+
+        <div id="custom_size" style="display:none">
+            <div class="row">
+                <label>Ширина (px):
+                    <input type="number" name="image_width" min="64" max="4096" step="8"
+                           value="{{ settings.image_width }}"></label>
+                <label>Высота (px):
+                    <input type="number" name="image_height" min="64" max="4096" step="8"
+                           value="{{ settings.image_height }}"></label>
+            </div>
+            <div class="hint">Для SD/Flux рекомендуется кратность 8. Подбирайте размер под вашу видеокарту.</div>
+        </div>
+
+        <h3>Отображение на мониторах (для всех клиентов)</h3>
+        <label>Как вписывать картинку:
+            <select name="image_fit">
+                <option value="fit" {{ 'selected' if settings.image_fit=='fit' }}>Вписать (с полями, без искажений)</option>
+                <option value="cover" {{ 'selected' if settings.image_fit=='cover' }}>Заполнить (обрезка краёв)</option>
+                <option value="fill" {{ 'selected' if settings.image_fit=='fill' }}>Растянуть на весь экран</option>
+            </select>
+        </label>
+
+        <label>Переход между картинками:
+            <select name="transition_type">
+                <option value="crossfade" {{ 'selected' if settings.transition_type=='crossfade' }}>Плавное смешивание (crossfade)</option>
+                <option value="fade" {{ 'selected' if settings.transition_type=='fade' }}>Появление из чёрного</option>
+                <option value="none" {{ 'selected' if settings.transition_type=='none' }}>Без анимации</option>
+            </select>
+        </label>
+        <label>Длительность перехода (сек):
+            <input type="number" name="transition_duration" min="0" max="10" step="0.1"
+                   value="{{ settings.transition_duration }}"></label>
+
+        <h3>Карусель</h3>
+        <label>Задержка между показами (сек):
+            <input type="number" name="delay_seconds" min="1" value="{{ settings.delay_seconds }}"></label>
+        <label>
+            <input type="checkbox" name="pregenerate" {{ 'checked' if settings.pregenerate == '1' }}>
+            Генерировать заранее (буфер очереди)
+        </label>
+        <label>Размер буфера:
+            <input type="number" name="buffer_size" min="1" value="{{ settings.buffer_size }}"></label>
+        <label>Лимит генераций (0 = бесконечно):
+            <input type="number" name="gen_limit" min="0" value="{{ settings.gen_limit }}"></label>
+        <label>Хранить изображений в кэше (остальные удаляются):
+            <input type="number" name="cache_keep_count" min="5" max="500"
+                   value="{{ settings.cache_keep_count }}"></label>
+
+        <button type="submit">💾 Сохранить настройки</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>📡 Клиенты</h2>
+    <p class="hint">Запуск клиента: <code>start_client.bat</code> / <code>./start_client.sh</code></p>
+    <p class="hint">URL сервера для клиентов: <code>SERVER_URL={{ server_url }}</code>
+       (на том же устройстве: <code>http://127.0.0.1:5000</code>)</p>
+    {% if clients %}
+    <ul>
+        {% for c in clients %}
+        <li><strong>{{ c.id }}</strong>
+            {% if c.info.monitor_index is not none %} — монитор {{ c.info.monitor_index }}{% endif %}
+            {% if c.info.last_image_id %} — кадр #{{ c.info.last_image_id }}{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p>Подключённых клиентов нет.</p>
+    {% endif %}
+</div>
+
+<div class="card">
+    <h2>📝 Промпты (карусель)</h2>
+    <p class="hint">У каждого промпта свой негативный — для SD WebUI, ComfyUI и SD-моделей на fal.ai.</p>
+    <form action="/prompt/add" method="post" class="prompt-form">
+        <label>Промпт:
+            <input type="text" name="text" placeholder="Что нарисовать..." required></label>
+        <label>Негативный промпт:
+            <input type="text" name="negative_text" placeholder="Чего избегать (необязательно)"></label>
+        <button type="submit">➕ Добавить</button>
+    </form>
+    <hr style="border-color:#444;">
+    {% for p in prompts %}
+    <form class="prompt-item {{ '' if p.enabled else 'off' }}" action="/prompt/update/{{ p.id }}" method="post">
+        <label>Промпт:
+            <input type="text" name="text" value="{{ p.text }}" required></label>
+        <label>Негативный:
+            <input type="text" name="negative_text" value="{{ p.negative_text or '' }}"
+                   placeholder="необязательно"></label>
+        <div class="prompt-actions">
+            <button type="submit">💾</button>
+            <button type="submit" formaction="/prompt/toggle/{{ p.id }}" formmethod="post">{{ '👁' if p.enabled else '🚫' }}</button>
+            <button type="submit" formaction="/prompt/delete/{{ p.id }}" formmethod="post" class="del">🗑</button>
+        </div>
+    </form>
+    {% else %}
+    <p>Промптов пока нет.</p>
+    {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}ImageGen{% endblock %}</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 860px;
+               margin: 20px auto; padding: 0 15px; background: #1a1a1a; color: #eee; }
+        h1, h2, h3 { color: #fff; }
+        .card { background: #2a2a2a; padding: 15px; border-radius: 8px; margin: 15px 0; }
+        input, select, textarea { padding: 8px; margin: 5px 0; border-radius: 5px;
+                        border: 1px solid #444; background: #333; color: #eee; }
+        input[type=text], input[type=password], input[type=url], input[type=number],
+        textarea { width: 100%; box-sizing: border-box; }
+        button { padding: 8px 16px; border: none; border-radius: 5px;
+                 cursor: pointer; background: #4a7; color: #fff; }
+        button.del { background: #c44; }
+        button.big { font-size: 18px; padding: 12px 30px; }
+        .running { background: #2c2; } .stopped { background: #c33; }
+        label { display: block; margin-top: 10px; }
+        form.inline { display: inline; }
+        .status { font-size: 22px; font-weight: bold; }
+        .hint { font-size: 13px; color: #999; margin-top: 4px; }
+        .error { color: #f88; background: #422; padding: 10px; border-radius: 5px; }
+        .flash { color: #8f8; background: #242; padding: 10px; border-radius: 5px; margin-bottom: 10px; }
+        .row { display: flex; gap: 10px; }
+        .row > * { flex: 1; }
+        .prompt-item { padding: 12px 0; border-bottom: 1px solid #333; }
+        .prompt-item.off { opacity: 0.4; }
+        .prompt-form { margin-bottom: 10px; }
+        .prompt-actions { display: flex; gap: 8px; margin-top: 8px; }
+        .prompt-actions button { min-width: 44px; }
+        .topbar { display: flex; justify-content: space-between; align-items: center; }
+        .provider-block { display: none; padding: 10px; background: #222; border-radius: 5px; margin-top: 8px; }
+        .provider-block.active { display: block; }
+        a { color: #6cf; }
+    </style>
+    {% block head %}{% endblock %}
+</head>
+<body>
+    {% block body %}{% endblock %}
+</body>
+</html>
