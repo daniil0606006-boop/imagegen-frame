@@ -1,5 +1,3 @@
-fal-client
-flask
 pygame
 python-dotenv
 requests
